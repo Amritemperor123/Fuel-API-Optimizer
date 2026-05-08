@@ -1,0 +1,57 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgis/postgis:15-3.3
+    container_name: fuel_optimizer_db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: fuel_optimizer
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgis_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: fuel_optimizer_redis
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+
+  api:
+    build: .
+    container_name: fuel_optimizer_api
+    command: |
+      sh -c "
+      echo 'Waiting for database...'
+      python -c \"
+      import socket, time
+      while True:
+          try:
+              socket.create_connection(('db', 5432), timeout=1)
+              break
+          except:
+              time.sleep(1)
+      \"
+      echo 'Database is up - starting server'
+      python manage.py runserver 0.0.0.0:8000
+      "
+    volumes:
+      - .:/app
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+      - redis
+    environment:
+      - POSTGRES_HOST=db
+      - REDIS_URL=redis://redis:6379/1
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+
+volumes:
+  postgis_data:
